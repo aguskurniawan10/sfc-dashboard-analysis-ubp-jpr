@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SFC Performance Analysis — PLTU Pelabuhan Ratu</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600;700&display=swap');
+
+  :root {
+    --bg: #0b0f19;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1f2d45;
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --accent3: #7cfc9a;
+    --u1: #ff6b6b;
+    --u2: #00d4ff;
+    --u3: #ffd166;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --danger: #ff4757;
+    --warn: #ffa502;
+    --ok: #2ed573;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* Header */
+  .header {
+    background: linear-gradient(135deg, #0d1929 0%, #0b1e38 50%, #0a1525 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 24px 32px 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .header::before {
+    content: '';
+    position: absolute;
+    top: -60px; right: -60px;
+    width: 200px; height: 200px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,212,255,0.08) 0%, transparent 70%);
+  }
+  .header-top { display: flex; align-items: flex-start; gap: 16px; }
+  .badge {
+    background: rgba(0,212,255,0.12);
+    border: 1px solid rgba(0,212,255,0.3);
+    color: var(--accent);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    padding: 4px 10px;
+    border-radius: 3px;
+    margin-bottom: 8px;
+    display: inline-block;
+  }
+  .header h1 {
+    font-size: 22px;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: -0.3px;
+    line-height: 1.2;
+  }
+  .header h1 span { color: var(--accent); }
+  .header-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  /* Summary cards */
+  .summary-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .summary-card {
+    background: var(--surface);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .summary-card:hover { background: var(--surface2); }
+  .summary-card.active { background: var(--surface2); border-bottom: 2px solid; }
+  .summary-card.u1.active { border-color: var(--u1); }
+  .summary-card.u2.active { border-color: var(--u2); }
+  .summary-card.u3.active { border-color: var(--u3); }
+  .unit-dot {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 13px;
+    flex-shrink: 0;
+  }
+  .u1 .unit-dot { background: rgba(255,107,107,0.15); color: var(--u1); border: 1.5px solid var(--u1); }
+  .u2 .unit-dot { background: rgba(0,212,255,0.15); color: var(--u2); border: 1.5px solid var(--u2); }
+  .u3 .unit-dot { background: rgba(255,209,102,0.15); color: var(--u3); border: 1.5px solid var(--u3); }
+  .summary-info {}
+  .sfc-label { font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; font-family: 'IBM Plex Mono', monospace; }
+  .sfc-value { font-size: 22px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; line-height: 1.1; }
+  .u1 .sfc-value { color: var(--u1); }
+  .u2 .sfc-value { color: var(--u2); }
+  .u3 .sfc-value { color: var(--u3); }
+  .sfc-rank {
+    margin-left: auto;
+    font-size: 10px;
+    font-family: 'IBM Plex Mono', monospace;
+    padding: 3px 8px;
+    border-radius: 3px;
+  }
+  .rank-1 { background: rgba(46,213,115,0.15); color: var(--ok); border: 1px solid rgba(46,213,115,0.3); }
+  .rank-2 { background: rgba(255,165,2,0.15); color: var(--warn); border: 1px solid rgba(255,165,2,0.3); }
+  .rank-3 { background: rgba(255,71,87,0.15); color: var(--danger); border: 1px solid rgba(255,71,87,0.3); }
+
+  /* Main layout */
+  .main { padding: 24px 32px; display: flex; flex-direction: column; gap: 24px; }
+
+  /* Section title */
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-family: 'IBM Plex Mono', monospace;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Correlation table */
+  .corr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+  }
+  .param-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .param-card:hover { border-color: var(--accent); background: var(--surface2); }
+  .param-card.selected { border-color: var(--accent); background: var(--surface2); }
+  .param-card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    border-radius: 8px 0 0 8px;
+  }
+  .param-card.strong-neg::before { background: var(--ok); }
+  .param-card.strong-pos::before { background: var(--danger); }
+  .param-card.moderate::before { background: var(--warn); }
+  .param-card.weak::before { background: var(--muted); }
+
+  .param-name { font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+  .param-dir { font-size: 10px; color: var(--muted); margin-bottom: 10px; font-family: 'IBM Plex Mono', monospace; }
+  .corr-bars { display: flex; flex-direction: column; gap: 5px; }
+  .corr-row { display: flex; align-items: center; gap: 8px; }
+  .corr-unit-label { font-size: 10px; width: 22px; font-family: 'IBM Plex Mono', monospace; color: var(--muted); }
+  .corr-bar-wrap { flex: 1; height: 16px; background: var(--bg); border-radius: 3px; position: relative; overflow: hidden; }
+  .corr-bar {
+    position: absolute;
+    top: 0; bottom: 0;
+    border-radius: 3px;
+    transition: width 0.4s ease;
+  }
+  .corr-bar.neg { right: 50%; background: var(--ok); }
+  .corr-bar.pos { left: 50%; background: var(--danger); }
+  .corr-center { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--border); }
+  .corr-val { font-size: 10px; font-family: 'IBM Plex Mono', monospace; width: 42px; text-align: right; }
+
+  /* Comparison table */
+  .compare-table { width: 100%; border-collapse: collapse; }
+  .compare-table th {
+    background: var(--surface2);
+    padding: 10px 14px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-family: 'IBM Plex Mono', monospace;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  .compare-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(31,45,69,0.5);
+    font-size: 12px;
+  }
+  .compare-table tr:hover td { background: rgba(26,34,53,0.5); }
+  .cell-best { color: var(--ok); font-weight: 700; }
+  .cell-worst { color: var(--danger); }
+  .cell-mid { color: var(--warn); }
+  .gap-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-family: 'IBM Plex Mono', monospace;
+    padding: 2px 6px;
+    border-radius: 3px;
+    margin-left: 4px;
+  }
+  .gap-high { background: rgba(255,71,87,0.15); color: var(--danger); }
+  .gap-med { background: rgba(255,165,2,0.15); color: var(--warn); }
+  .gap-low { background: rgba(46,213,115,0.15); color: var(--ok); }
+
+  /* Chart panels */
+  .chart-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+  }
+  .chart-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .chart-title { font-size: 13px; font-weight: 600; }
+  .chart-subtitle { font-size: 11px; color: var(--muted); margin-top: 2px; font-family: 'IBM Plex Mono', monospace; }
+  .charts-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  /* Tab system for param detail */
+  .param-tabs { display: flex; gap: 4px; margin-bottom: 16px; flex-wrap: wrap; }
+  .param-tab {
+    padding: 5px 12px;
+    font-size: 11px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .param-tab:hover { border-color: var(--accent); color: var(--text); }
+  .param-tab.active { background: rgba(0,212,255,0.1); border-color: var(--accent); color: var(--accent); }
+
+  /* Opportunity panel */
+  .oppo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .oppo-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+  }
+  .oppo-unit { font-size: 10px; font-family: 'IBM Plex Mono', monospace; margin-bottom: 6px; }
+  .oppo-param { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .oppo-detail { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+  .oppo-bar-wrap { background: var(--bg); border-radius: 3px; height: 6px; }
+  .oppo-bar { height: 6px; border-radius: 3px; background: var(--accent2); }
+  .priority-high .oppo-bar { background: var(--danger); }
+  .priority-med .oppo-bar { background: var(--warn); }
+  .priority-low .oppo-bar { background: var(--ok); }
+  .oppo-priority {
+    display: inline-block;
+    font-size: 9px;
+    font-family: 'IBM Plex Mono', monospace;
+    padding: 2px 6px;
+    border-radius: 3px;
+    margin-top: 6px;
+    letter-spacing: 1px;
+  }
+  .priority-high .oppo-priority { background: rgba(255,71,87,0.15); color: var(--danger); }
+  .priority-med .oppo-priority { background: rgba(255,165,2,0.15); color: var(--warn); }
+  .priority-low .oppo-priority { background: rgba(46,213,115,0.15); color: var(--ok); }
+
+  /* Legend */
+  .legend { display: flex; gap: 20px; align-items: center; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+  canvas { display: block; }
+
+  .tab-section { display: none; }
+  .tab-section.active { display: block; }
+
+  .nav-tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
+  .nav-tab {
+    padding: 10px 20px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active { color: var(--accent); border-color: var(--accent); }
+
+  .mono { font-family: 'IBM Plex Mono', monospace; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="badge">EFFICIENCY ANALYSIS // 5E MONITORING</div>
+  <h1>SFC <span>Performance</span> Analysis Dashboard</h1>
+  <div class="header-sub">PLTU Pelabuhan Ratu — Unit 1, 2, 3 · Jan–Mar 2026 · Data: 88 hari/unit</div>
+</div>
+
+<!-- Summary Cards -->
+<div class="summary-row" id="unitCards"></div>
+
+<div class="main">
+  <!-- Nav Tabs -->
+  <div class="nav-tabs">
+    <div class="nav-tab active" onclick="showTab('tab-corr')">Korelasi Parameter → SFC</div>
+    <div class="nav-tab" onclick="showTab('tab-compare')">Perbandingan Antar Unit</div>
+    <div class="nav-tab" onclick="showTab('tab-trend')">Tren SFC & Parameter</div>
+    <div class="nav-tab" onclick="showTab('tab-oppo')">Peluang Peningkatan</div>
+  </div>
+
+  <!-- Tab 1: Correlation -->
+  <div class="tab-section active" id="tab-corr">
+    <div class="section-title">Korelasi Pearson: Nilai Aktual Parameter vs SFC (per unit)</div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:16px;">
+      Korelasi negatif kuat (hijau) = parameter berpengaruh besar menurunkan SFC saat nilai naik. Korelasi positif (merah) = nilai tinggi justru menaikkan SFC (tidak efisien). Klik kartu untuk detail.
+    </p>
+    <div class="corr-grid" id="corrGrid"></div>
+    <div class="chart-panel" style="margin-top:20px;">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title" id="detailParamTitle">Pilih parameter di atas untuk melihat scatter plot</div>
+          <div class="chart-subtitle" id="detailParamSub"></div>
+        </div>
+        <div class="legend" id="detailLegend" style="display:none">
+          <div class="legend-item"><div class="legend-dot" style="background:var(--u1)"></div>U1</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--u2)"></div>U2</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--u3)"></div>U3</div>
+        </div>
+      </div>
+      <div style="height:280px;"><canvas id="scatterChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Tab 2: Compare -->
+  <div class="tab-section" id="tab-compare">
+    <div class="section-title">Perbandingan Rata-rata Parameter Aktual Antar Unit</div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:16px;">
+      Nilai <span style="color:var(--ok);font-weight:600">hijau</span> = terbaik, <span style="color:var(--danger);font-weight:600">merah</span> = terburuk. Gap = selisih terburuk vs terbaik relatif terhadap nilai terbaik.
+    </p>
+    <table class="compare-table" id="compareTable"></table>
+
+    <div style="margin-top:24px;">
+      <div class="section-title">Radar Chart — Profil Efisiensi Antar Unit</div>
+      <div class="charts-2col">
+        <div class="chart-panel">
+          <div class="chart-title" style="margin-bottom:12px">Radar: Parameter Efisiensi (normalized)</div>
+          <div style="height:300px;"><canvas id="radarChart"></canvas></div>
+        </div>
+        <div class="chart-panel">
+          <div class="chart-title" style="margin-bottom:12px">Bar: Rata-rata SFC per Unit</div>
+          <div style="height:300px;"><canvas id="sfcBarChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 3: Trend -->
+  <div class="tab-section" id="tab-trend">
+    <div class="section-title">Tren Harian SFC & Parameter</div>
+    <div class="param-tabs" id="paramTabs"></div>
+    <div class="chart-panel">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title" id="trendTitle">SFC Harian</div>
+          <div class="chart-subtitle" id="trendSub">Kg/kWh · Jan–Mar 2026</div>
+        </div>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:var(--u1)"></div>U1</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--u2)"></div>U2</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--u3)"></div>U3</div>
+        </div>
+      </div>
+      <div style="height:320px;"><canvas id="trendChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Tab 4: Opportunity + EPRI Action Plan -->
+  <div class="tab-section" id="tab-oppo">
+    <div class="section-title">Peluang Peningkatan Performa — Analisa EPRI</div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:16px;">
+      Berdasarkan unit paling efisien (U2, SFC terendah) dan referensi <strong style="color:var(--accent)">EPRI TR-109546 Heat Rate Improvement Manual</strong>.
+      Klik kartu untuk melihat akar penyebab & action plan detail.
+    </p>
+
+    <!-- Gap score chart -->
+    <div class="chart-panel" style="margin-bottom:20px;">
+      <div class="chart-title" style="margin-bottom:4px">Gap Score — Prioritas Parameter per Unit terhadap U2 (Terbaik)</div>
+      <div class="chart-subtitle" style="margin-bottom:12px">Gap score = |selisih mean| × |korelasi SFC| × 10 · Garis merah = HIGH priority, kuning = MED</div>
+      <div style="height:260px;"><canvas id="gapChart"></canvas></div>
+    </div>
+
+    <!-- Opportunity cards -->
+    <div class="oppo-grid" id="oppoGrid"></div>
+
+    <!-- EPRI Detail Modal -->
+    <div id="epriModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.75);z-index:1000;overflow-y:auto;padding:24px;">
+      <div id="epriModalContent" style="max-width:760px;margin:0 auto;background:#111827;border:1px solid #1f2d45;border-radius:12px;padding:28px;position:relative;">
+        <button onclick="closeModal()" style="position:absolute;top:16px;right:16px;background:transparent;border:1px solid #334155;color:#94a3b8;border-radius:6px;padding:4px 12px;cursor:pointer;font-size:13px;">✕ Tutup</button>
+        <div id="epriModalBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== DATA =====================
+const DATA = {"U1": {"sfc_mean": 0.847193, "sfc_std": 0.097373, "sfc_min": 0.699749, "sfc_max": 1.157399, "sfc_values": [1.023116, 0.836675, 0.751595, 0.780438, 0.799236, 0.804006, 0.751245, 0.814487, 0.98795, 0.816159, 0.914973, 0.73173, 0.822773, 0.765271, 0.734409, 0.751062, 0.711946, 0.732174, 0.930863, 0.985496, 1.157399, 0.935444, 1.064015, 0.90778, 0.956441, 0.979273, 0.90112, 0.918138, 0.853507, 0.95466, 1.141177, 1.141177, 0.973394, 0.937903, 0.909944, 1.032804, 0.864664, 0.852998, 0.843227, 0.850341, 0.866688, 0.858609, 0.941636, 0.753705, 0.832767, 0.894583, 0.767686, 0.851639, 0.868598, 0.830219, 0.923125, 0.845434, 0.852431, 0.7748, 0.761721, 0.760112, 0.76427, 0.832975, 0.843153, 0.853506, 0.867981, 0.848033, 0.81313, 0.801239, 0.77531, 0.798095, 0.773463, 0.800596, 0.750795, 0.813984, 0.852113, 0.907029, 0.801316, 0.769268, 0.745037, 0.74959, 0.772216, 0.845202, 0.743496, 0.699749, 0.779542, 0.795, 0.892815, 0.730985, 0.78192, 0.78558, 0.757772, 0.803088], "dates": ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09", "2026-01-10", "2026-01-11", "2026-01-12", "2026-01-13", "2026-01-14", "2026-01-15", "2026-01-16", "2026-01-17", "2026-01-18", "2026-01-19", "2026-01-20", "2026-01-21", "2026-01-22", "2026-01-23", "2026-01-24", "2026-01-25", "2026-01-26", "2026-01-27", "2026-01-28", "2026-01-29", "2026-01-30", "2026-01-31", "2026-02-01", "2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06", "2026-02-07", "2026-02-08", "2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13", "2026-02-14", "2026-02-15", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20", "2026-02-21", "2026-02-22", "2026-02-23", "2026-02-24", "2026-02-25", "2026-02-26", "2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-07", "2026-03-08", "2026-03-09", "2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13", "2026-03-14", "2026-03-15", "2026-03-16", "2026-03-17", "2026-03-18", "2026-03-19", "2026-03-20", "2026-03-21", "2026-03-22", "2026-03-23", "2026-03-24", "2026-03-25", "2026-03-26", "2026-03-27", "2026-03-28", "2026-03-29"], "params": {"Vacuum Condenser, KPA": {"label": "Vacuum Condenser (kPa)", "direction": "lower", "mean": -92.8072, "std": 0.3508, "corr_sfc": -0.0737, "pvalue": 0.495, "values": [-92.937, -93.107, -93.121, -93.204, -93.053, -92.961, -92.769, -93.007, -92.912, -92.462, -91.384, -92.975, -93.092, -93.176, -93.332, -93.091, -93.173, -93.272, -93.202, -92.776, -92.724, -93.084, -92.815, -92.915, -92.735, -92.783, -92.92, -93.084, -93.125, -93.264, -92.505, -92.858, -93.123, -93.141, -92.907, -92.737, -92.913, -92.904, -92.969, -93.029, -93.051, -93.031, -92.908, -92.842, -92.993, -92.841, -92.803, -92.84, -92.878, -92.896, -92.759, -92.911, -92.934, -92.915, -92.973, -92.96, -92.909, -92.881, -92.955, -92.995, -93.043, -93.006, -92.981, -93.021, -92.962, -93.073, -93.031, -92.976, -92.791, -92.811, -92.743, -92.698, -92.742, -92.538, -92.463, -92.331, -92.148, -92.205, -92.181, -92.23, -92.17, -92.178, -92.129, -92.093, -92.176, -92.17, -92.177, -92.154]}, "Main Steam Pressure, MPA": {"label": "Main Steam Pressure (MPa)", "direction": "higher", "mean": 13.4472, "std": 1.2374, "corr_sfc": -0.6951, "pvalue": 0.0, "values": [11.659, 14.332, 13.132, 13.574, 14.597, 15.347, 14.167, 12.761, 12.268, 14.348, 12.979, 13.639, 12.296, 13.715, 11.889, 12.203, 12.805, 12.741, 12.003, 10.967, 10.253, 12.808, 11.9, 12.034, 11.493, 11.663, 11.602, 11.941, 11.773, 11.522, 10.856, 11.314, 12.729, 12.497, 11.837, 11.442, 13.402, 13.6, 12.756, 13.237, 12.737, 12.927, 12.637, 15.127, 14.611, 14.197, 14.808, 13.779, 15.175, 14.664, 13.299, 13.811, 13.798, 14.322, 13.689, 14.895, 15.328, 14.152, 14.443, 14.438, 14.62, 14.514, 15.007, 14.854, 14.553, 13.903, 14.504, 14.1, 15.338, 14.856, 14.063, 13.098, 14.403, 14.81, 15.061, 14.875, 14.112, 13.367, 13.903, 12.995, 13.737, 13.581, 12.486, 14.728, 13.542, 14.775, 14.604, 14.048]}, "Main Steam Temperature, degC": {"label": "Main Steam Temperature (\u00b0C)", "direction": "higher", "mean": 538.0468, "std": 2.1282, "corr_sfc": 0.1503, "pvalue": 0.1622, "values": [539.105, 538.755, 540.44, 540.08, 537.564, 537.019, 539.757, 540.1, 538.678, 539.669, 540.143, 539.958, 538.911, 539.163, 539.591, 539.74, 539.723, 539.312, 540.04, 540.334, 537.605, 538.532, 536.795, 540.072, 539.908, 540.181, 539.383, 539.718, 540.655, 539.877, 538.329, 538.69, 538.909, 540.007, 540.33, 539.016, 539.297, 539.926, 540.212, 540.163, 539.932, 539.997, 539.741, 537.85, 538.498, 538.428, 539.915, 539.804, 537.563, 537.635, 538.375, 537.939, 532.284, 534.172, 536.604, 536.297, 536.417, 535.132, 531.905, 532.874, 537.348, 535.851, 530.492, 537.826, 538.539, 537.947, 538.288, 538.112, 535.292, 537.817, 534.638, 534.252, 537.798, 537.503, 537.129, 536.496, 538.742, 533.966, 534.71, 537.93, 537.666, 536.442, 536.419, 536.053, 538.813, 537.839, 537.506, 539.656]}, "Reheat Steam Temperature, degC": {"label": "Reheat Steam Temp (\u00b0C)", "direction": "higher", "mean": 533.7794, "std": 6.8053, "corr_sfc": -0.6383, "pvalue": 0.0, "values": [533.307, 521.937, 540.98, 540.112, 536.436, 534.74, 541.869, 535.977, 538.143, 538.84, 540.811, 538.031, 535.602, 535.014, 537.144, 540.275, 539.762, 533.585, 536.696, 528.305, 517.348, 510.013, 516.137, 516.056, 524.394, 521.523, 527.4, 527.892, 533.733, 523.111, 524.374, 519.999, 526.481, 528.809, 540.117, 530.008, 532.367, 526.297, 537.608, 534.085, 539.269, 537.952, 534.293, 540.55, 539.076, 531.142, 540.323, 539.174, 534.294, 538.808, 535.332, 535.96, 527.821, 530.517, 537.782, 540.716, 541.628, 533.39, 532.691, 528.577, 528.094, 535.036, 531.472, 532.252, 541.193, 539.629, 537.684, 536.966, 533.964, 537.141, 535.223, 531.395, 540.708, 535.22, 541.156, 539.163, 539.461, 525.846, 531.988, 531.172, 538.988, 533.06, 535.581, 532.705, 539.211, 536.965, 543.518, 543.184]}, "Reheat Spray Flow, T/h": {"label": "Reheat Spray Flow (T/h)", "direction": "lower", "mean": 14.5668, "std": 5.8561, "corr_sfc": -0.5073, "pvalue": 0.0, "values": [6.385, 7.09, 15.268, 11.806, 8.99, 9.842, 30.702, 8.615, 11.457, 13.047, 16.645, 11.243, 10.379, 12.728, 8.495, 9.441, 14.45, 10.016, 10.142, 8.335, 8.002, 8.212, 8.815, 8.603, 7.936, 8.973, 9.432, 9.593, 11.057, 8.277, 10.159, 9.964, 10.607, 9.499, 10.965, 11.142, 10.682, 14.328, 13.114, 11.352, 16.219, 16.512, 12.33, 17.523, 12.414, 14.787, 12.079, 12.101, 18.132, 24.692, 27.459, 15.401, 14.856, 13.86, 12.21, 15.979, 14.776, 13.314, 27.112, 20.056, 15.868, 15.226, 19.656, 16.995, 15.224, 13.321, 20.749, 15.327, 23.71, 26.434, 26.618, 13.225, 15.685, 13.145, 18.949, 15.765, 16.22, 19.338, 23.612, 21.523, 32.868, 27.419]}, "Fluegas Temperature, degC": {"label": "Fluegas Temperature (\u00b0C)", "direction": "lower", "mean": 145.2518, "std": 3.1732, "corr_sfc": -0.6154, "pvalue": 0.0, "values": [143.562, 143.69, 145.889, 150.066, 146.003, 149.654, 151.353, 150.786, 144.01, 145.988, 143.496, 148.219, 142.852, 143.937, 143.781, 148.13, 143.184, 147.238, 144.012, 144.077, 141.218, 139.336, 137.544, 140.583, 138.514, 137.752, 142.187, 142.259, 144.599, 146.538, 141.805, 141.001, 141.819, 143.157, 141.738, 142.788, 140.305, 143.247, 140.434, 144.344, 142.289, 144.736, 143.729, 147.551, 144.567, 145.711, 143.553, 147.246, 143.285, 147.248, 146.516, 146.589, 141.956, 144.038, 145.83, 148.575, 145.582, 145.252, 143.644, 145.362, 142.14, 144.435, 143.77, 143.765, 144.919, 148.265, 146.528, 149.925, 146.985, 150.529, 146.674, 147.538, 149.267, 149.951, 149.166, 151.815, 148.858, 148.102, 145.268, 149.141, 145.461, 147.764, 146.102, 147.325, 145.993, 148.486, 149.364, 150.27]}, "Air Fuel Ratio, %": {"label": "Air Fuel Ratio (%)", "direction": "optimal", "mean": 4.5642, "std": 0.538, "corr_sfc": 0.3781, "pvalue": 0.0003, "values": [4.61, 4.334, 4.676, 4.333, 4.375, 4.526, 4.334, 4.303, 4.389, 4.043, 4.087, 4.69, 5.115, 4.633, 4.978, 4.778, 5.147, 5.667, 5.102, 5.31, 5.496, 5.554, 5.491, 5.712, 5.676, 5.433, 5.812, 5.553, 5.965, 5.233, 5.089, 4.931, 4.542, 5.179, 4.772, 4.572, 4.809, 5.079, 4.973, 4.762, 4.438, 4.561, 4.407, 4.114, 4.385, 4.225, 4.452, 4.103, 4.227, 4.132, 4.355, 4.14, 4.325, 4.354, 4.476, 3.993, 3.909, 4.253, 4.149, 4.237, 4.067, 4.13, 3.949, 4.079, 4.266, 4.298, 4.389, 4.062, 4.742, 4.331, 3.955, 3.862, 3.906, 3.892, 3.899, 3.969, 4.28, 4.578, 4.901, 5.386, 4.428, 4.395, 4.223, 4.298, 4.48, 3.926, 3.898, 3.763]}, "Auxiliary Power, %": {"label": "Auxiliary Power (%)", "direction": "lower", "mean": 6.0612, "std": 1.1546, "corr_sfc": 0.8658, "pvalue": 0.0, "values": [7.876, 5.788, 5.403, 5.273, 5.159, 5.028, 4.93, 5.871, 6.631, 5.591, 7.126, 5.853, 6.793, 5.6, 6.047, 5.682, 5.874, 5.909, 6.842, 8.095, 9.56, 7.742, 8.649, 7.968, 8.115, 7.965, 7.767, 7.449, 7.724, 7.751, 9.693, 8.692, 7.202, 7.439, 7.018, 7.67, 6.464, 6.183, 6.154, 6.11, 6.12, 5.96, 6.495, 4.992, 5.605, 5.661, 5.303, 5.454, 5.522, 5.304, 6.362, 5.566, 5.781, 5.351, 5.523, 4.881, 4.708, 5.474, 5.513, 5.509, 5.464, 5.279, 5.158, 5.249, 5.03, 5.285, 5.333, 5.334, 5.308, 5.16, 5.428, 5.906, 4.947, 4.875, 4.718, 4.798, 5.095, 5.968, 5.602, 5.761, 5.336, 5.535, 6.216, 4.922, 5.37, 4.993, 4.692, 4.855]}, "Make up Flow, T/h": {"label": "Make-up Flow (T/h)", "direction": "lower", "mean": 23.6302, "std": 10.1225, "corr_sfc": -0.3425, "pvalue": 0.0011, "values": [14.599, 14.643, 18.283, 14.044, 15.953, 13.984, 17.449, 13.569, 23.467, 19.421, 26.611, 75.319, 29.621, 17.649, 24.684, 21.99, 25.084, 24.097, 17.646, 14.126, 14.641, 20.364, 17.154, 14.248, 13.915, 15.926, 14.616, 15.582, 16.143, 12.47, 22.608, 15.322, 17.653, 20.057, 19.775, 12.57, 21.123, 17.752, 22.154, 16.386, 25.957, 15.187, 17.846, 23.421, 26.347, 22.002, 24.558, 18.506, 39.318, 69.039, 19.481, 31.94, 42.514, 22.817, 41.157, 49.041, 27.836, 22.082, 29.252, 28.371, 28.72, 29.68, 33.794, 31.781, 30.737, 25.823, 30.514, 21.707, 27.773, 23.386, 23.112, 20.733, 26.348, 24.449, 27.538, 26.15, 26.627, 21.285, 23.475, 20.712, 21.368, 21.162, 20.631, 22.337, 24.951, 22.741, 23.018, 19.532]}}}, "U2": {"sfc_mean": 0.806046, "sfc_std": 0.092144, "sfc_min": 0.653421, "sfc_max": 1.17821, "sfc_values": [0.930743, 0.806152, 0.701223, 0.738908, 0.752324, 0.743566, 0.679505, 0.738986, 0.942599, 0.808171, 0.853198, 0.703181, 0.803633, 0.764475, 0.719677, 0.719574, 0.661896, 0.722711, 0.8786, 0.946242, 1.17821, 0.883082, 1.069312, 0.863085, 0.895144, 0.921525, 0.860122, 0.809799, 0.806424, 0.877673, 1.051665, 1.051665, 0.897229, 0.84677, 0.837008, 0.959741, 0.785784, 0.795142, 0.779555, 0.781841, 0.786725, 0.816972, 0.885431, 0.729975, 0.820724, 0.871975, 0.757264, 0.8333, 0.847699, 0.809417, 0.914518, 0.84783, 0.83, 0.757117, 0.736662, 0.740637, 0.74957, 0.781363, 0.787446, 0.829587, 0.819036, 0.818806, 0.776563, 0.762564, 0.729755, 0.746165, 0.753163, 0.77944, 0.730454, 0.794079, 0.830664, 0.85842, 0.769099, 0.751155, 0.730888, 0.699129, 0.729347, 0.764922, 0.709352, 0.653421, 0.74242, 0.749937, 0.849832, 0.696611, 0.754863, 0.741875, 0.715682, 0.774027], "dates": ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09", "2026-01-10", "2026-01-11", "2026-01-12", "2026-01-13", "2026-01-14", "2026-01-15", "2026-01-16", "2026-01-17", "2026-01-18", "2026-01-19", "2026-01-20", "2026-01-21", "2026-01-22", "2026-01-23", "2026-01-24", "2026-01-25", "2026-01-26", "2026-01-27", "2026-01-28", "2026-01-29", "2026-01-30", "2026-01-31", "2026-02-01", "2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06", "2026-02-07", "2026-02-08", "2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13", "2026-02-14", "2026-02-15", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20", "2026-02-21", "2026-02-22", "2026-02-23", "2026-02-24", "2026-02-25", "2026-02-26", "2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-07", "2026-03-08", "2026-03-09", "2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13", "2026-03-14", "2026-03-15", "2026-03-16", "2026-03-17", "2026-03-18", "2026-03-19", "2026-03-20", "2026-03-21", "2026-03-22", "2026-03-23", "2026-03-24", "2026-03-25", "2026-03-26", "2026-03-27", "2026-03-28", "2026-03-29"], "params": {"Vacuum Condenser, KPA": {"label": "Vacuum Condenser (kPa)", "direction": "lower", "mean": -94.0183, "std": 0.3281, "corr_sfc": -0.5065, "pvalue": 0.0, "values": [-94.286, -94.018, -93.994, -94.013, -93.738, -93.396, -93.317, -93.508, -93.911, -93.983, -94.204, -94.231, -94.347, -94.293, -94.57, -94.34, -94.327, -94.457, -94.517, -94.539, -94.693, -94.611, -94.507, -94.404, -94.453, -94.421, -94.4, -94.379, -94.436, -94.44, -94.325, -94.002, -93.959, -93.991, -93.841, -94.07, -94.091, -94.165, -94.179, -94.215, -94.175, -94.174, -94.149, -93.744, -94.128, -94.011, -93.979, -93.92, -94.025, -93.936, -94.139, -94.088, -94.072, -93.996, -93.994, -93.792, -93.795, -94.047, -94.102, -94.296, -94.145, -94.174, -94.025, -94.009, -93.851, -94.004, -94.136, -94.0, -93.651, -93.8, -93.965, -93.947, -93.78, -93.611, -93.589, -93.386, -93.509, -93.675, -93.813, -93.945, -93.867, -93.883, -93.888, -93.58, -93.488, -93.201, -93.241, -93.314]}, "Main Steam Pressure, MPA": {"label": "Main Steam Pressure (MPa)", "direction": "higher", "mean": 13.4376, "std": 1.2607, "corr_sfc": -0.7171, "pvalue": 0.0, "values": [11.646, 13.627, 13.702, 14.161, 14.365, 15.448, 15.309, 14.897, 13.514, 13.674, 13.539, 13.772, 12.211, 12.848, 12.846, 13.233, 13.455, 12.669, 11.407, 10.275, 9.772, 11.338, 10.939, 12.7, 11.927, 11.682, 11.851, 12.033, 11.933, 11.712, 11.158, 11.921, 12.473, 12.35, 12.429, 11.513, 12.877, 12.975, 12.572, 12.391, 12.212, 12.677, 12.745, 14.405, 13.573, 13.677, 14.281, 14.657, 13.892, 14.262, 12.923, 12.892, 13.711, 14.377, 14.231, 14.8, 15.044, 13.759, 14.267, 13.255, 14.541, 14.543, 14.977, 14.586, 15.034, 14.98, 14.512, 14.509, 15.221, 14.548, 13.58, 14.348, 14.715, 14.706, 14.55, 14.914, 14.713, 14.36, 13.954, 13.145, 13.578, 13.88, 11.925, 14.477, 13.488, 14.454, 14.985, 14.503]}, "Main Steam Temperature, degC": {"label": "Main Steam Temperature (\u00b0C)", "direction": "higher", "mean": 539.7785, "std": 1.0409, "corr_sfc": -0.0537, "pvalue": 0.6191, "values": [541.223, 537.85, 539.604, 538.155, 538.666, 538.459, 539.45, 538.823, 538.944, 538.366, 538.455, 538.216, 538.996, 538.728, 539.432, 539.143, 539.204, 539.114, 539.409, 539.407, 539.434, 540.57, 538.489, 536.866, 539.464, 539.826, 540.224, 538.993, 540.413, 540.423, 540.831, 538.563, 540.876, 540.92, 539.704, 539.748, 540.617, 540.607, 539.34, 540.363, 540.894, 540.679, 541.172, 540.9, 540.636, 539.802, 539.432, 540.181, 540.559, 540.867, 538.733, 538.044, 539.411, 539.001, 540.091, 540.24, 540.091, 538.223, 539.469, 541.332, 540.558, 540.289, 540.247, 539.019, 539.209, 541.189, 540.981, 540.008, 536.934, 539.968, 539.835, 537.889, 540.684, 539.191, 539.277, 540.435, 540.469, 540.728, 540.988, 540.306, 540.679, 540.966, 541.671, 541.585, 540.274, 539.816, 540.598, 541.045]}, "Reheat Steam Temperature, degC": {"label": "Reheat Steam Temp (\u00b0C)", "direction": "higher", "mean": 535.261, "std": 4.5265, "corr_sfc": -0.5372, "pvalue": 0.0, "values": [535.803, 532.326, 540.505, 539.739, 539.73, 540.458, 540.969, 539.02, 537.29, 536.05, 536.099, 535.946, 534.278, 535.203, 529.665, 535.194, 536.052, 535.512, 539.738, 535.198, 531.02, 527.053, 514.572, 530.669, 526.885, 531.074, 534.639, 536.028, 532.024, 530.887, 531.249, 524.707, 533.917, 535.805, 536.591, 536.272, 534.685, 539.172, 539.417, 540.374, 541.76, 535.97, 541.114, 539.96, 534.492, 532.804, 530.336, 536.651, 535.784, 540.164, 528.584, 528.133, 531.168, 532.384, 534.116, 540.686, 539.311, 532.217, 533.32, 538.605, 529.012, 532.801, 537.055, 535.59, 539.243, 537.965, 530.813, 536.312, 535.087, 537.732, 532.503, 525.5, 537.484, 534.535, 538.04, 539.815, 538.963, 537.913, 535.906, 534.619, 537.45, 535.785, 534.755, 536.593, 538.798, 540.246, 540.812, 542.265]}, "Reheat Spray Flow, T/h": {"label": "Reheat Spray Flow (T/h)", "direction": "lower", "mean": 9.1263, "std": 4.7358, "corr_sfc": -0.2627, "pvalue": 0.0171, "values": [7.385, 6.46, 12.239, 10.551, 10.796, 12.12, 17.353, 10.79, 7.795, 8.65, 8.407, 8.179, 8.496, 10.41, 7.784, 8.18, 5.847, 8.839, 9.716, 5.61, 5.322, 6.175, 5.751, 6.325, 7.516, 6.519, 6.093, 7.139, 8.676, 9.005, 6.606, 7.612, 9.754, 11.751, 11.792, 9.469, 10.593, 10.705, 6.027, 4.991, 6.212, 8.545, 6.791, 8.837, 8.109, 8.24, 7.902, 8.413, 8.26, 12.543, 9.626, 7.21, 7.973, 8.627, 7.213, 4.232, 6.755, 6.707, 9.124, 9.799, 6.873, 6.394, 7.441, 7.622, 5.747, 5.837, 6.48, 6.342, 6.951, 9.937, 8.725, 8.33, 8.528, 6.891, 9.968, 7.619, 8.619, 10.189, 14.345, 25.171, 32.788, 33.01]}, "Fluegas Temperature, degC": {"label": "Fluegas Temperature (\u00b0C)", "direction": "lower", "mean": 135.0383, "std": 3.3309, "corr_sfc": -0.5, "pvalue": 0.0, "values": [133.744, 133.654, 136.755, 136.678, 137.806, 141.395, 141.936, 137.181, 137.304, 135.771, 133.072, 131.922, 131.401, 133.392, 133.488, 133.465, 134.32, 135.078, 133.188, 130.583, 132.831, 132.185, 131.608, 126.977, 128.884, 128.988, 130.073, 129.041, 129.678, 129.678, 129.691, 126.806, 131.213, 130.78, 131.082, 131.335, 131.0, 133.0, 133.967, 132.975, 134.608, 132.698, 135.381, 135.315, 134.604, 136.371, 133.368, 134.518, 135.798, 137.204, 136.191, 136.225, 137.078, 136.349, 135.88, 137.299, 138.062, 136.731, 138.742, 137.674, 138.471, 135.428, 135.793, 136.93, 137.053, 135.846, 134.491, 136.503, 138.894, 139.724, 136.592, 137.269, 140.319, 139.899, 139.253, 138.357, 137.614, 137.228, 135.302, 135.159, 135.773, 135.13, 139.563, 134.926, 138.305, 139.277, 139.32, 140.933]}, "Air Fuel Ratio, %": {"label": "Air Fuel Ratio (%)", "direction": "optimal", "mean": 5.0252, "std": 0.4758, "corr_sfc": 0.2431, "pvalue": 0.0225, "values": [5.328, 4.786, 5.211, 5.106, 4.72, 4.728, 4.711, 4.808, 4.598, 4.424, 4.668, 5.521, 5.258, 5.246, 5.665, 5.495, 5.457, 5.752, 5.211, 5.731, 5.248, 5.72, 5.547, 6.128, 6.022, 6.031, 6.1, 5.863, 5.937, 5.658, 6.057, 5.522, 5.122, 5.473, 5.072, 5.235, 5.015, 5.011, 5.222, 5.361, 5.088, 4.899, 4.671, 4.783, 4.939, 4.611, 5.248, 4.805, 4.747, 4.662, 4.55, 4.554, 4.37, 4.477, 4.765, 4.747, 4.736, 4.698, 4.27, 4.509, 4.236, 4.407, 4.686, 4.647, 4.882, 4.901, 5.095, 4.791, 4.749, 4.67, 4.891, 4.571, 4.383, 4.473, 4.555, 4.798, 4.799, 4.793, 5.417, 5.886, 5.09, 5.075, 4.864, 5.014, 4.777, 4.63, 4.773, 4.465]}, "Auxiliary Power, %": {"label": "Auxiliary Power (%)", "direction": "lower", "mean": 7.3758, "std": 1.4834, "corr_sfc": 0.8226, "pvalue": 0.0, "values": [9.175, 6.955, 6.46, 6.579, 6.335, 5.661, 5.712, 6.106, 7.32, 6.923, 7.158, 6.939, 8.036, 6.58, 7.61, 7.387, 6.994, 7.388, 8.524, 10.522, 12.559, 9.587, 11.193, 9.906, 10.125, 10.297, 9.636, 9.02, 9.456, 9.509, 11.445, 10.896, 8.98, 8.593, 8.223, 9.018, 7.77, 7.447, 7.741, 7.416, 7.453, 7.039, 7.123, 6.173, 7.022, 6.986, 6.677, 6.547, 6.81, 6.419, 7.854, 7.573, 6.961, 6.555, 6.567, 6.08, 5.927, 6.94, 6.617, 6.979, 6.524, 6.583, 6.21, 6.266, 5.785, 6.039, 6.471, 6.393, 5.854, 6.142, 6.948, 7.032, 6.103, 6.099, 6.101, 5.827, 5.948, 6.603, 6.802, 7.079, 6.887, 6.838, 7.941, 6.162, 6.554, 6.295, 6.0, 6.1]}, "Make up Flow, T/h": {"label": "Make-up Flow (T/h)", "direction": "lower", "mean": 17.4248, "std": 3.9192, "corr_sfc": -0.1619, "pvalue": 0.1318, "values": [12.129, 13.517, 14.899, 16.205, 11.749, 10.39, 18.071, 14.466, 17.398, 17.532, 18.823, 18.898, 13.272, 31.511, 13.342, 15.89, 18.524, 14.815, 15.025, 13.644, 12.933, 10.926, 12.594, 10.727, 12.297, 11.238, 13.993, 12.856, 18.542, 22.757, 18.537, 20.703, 22.599, 24.036, 24.333, 17.169, 16.111, 18.575, 19.118, 17.61, 18.603, 18.455, 15.694, 18.711, 14.464, 17.288, 17.151, 17.11, 20.313, 36.443, 18.411, 15.615, 14.181, 18.446, 13.108, 18.886, 17.657, 19.267, 17.811, 16.323, 19.293, 14.964, 17.833, 16.352, 17.716, 17.828, 14.871, 17.913, 17.988, 18.082, 16.782, 18.518, 18.89, 18.806, 18.942, 19.082, 19.036, 19.026, 17.585, 16.356, 17.723, 19.167, 15.053, 20.959, 19.663, 21.036, 22.528, 19.699]}}}, "U3": {"sfc_mean": 0.841327, "sfc_std": 0.094627, "sfc_min": 0.69203, "sfc_max": 1.137246, "sfc_values": [0.965222, 0.805778, 0.731076, 0.781341, 0.741196, 0.720567, 0.69203, 0.752476, 0.893453, 0.797801, 0.890158, 0.731443, 0.81498, 0.811487, 0.732353, 0.740944, 0.698379, 0.759523, 0.914291, 1.052605, 1.137246, 0.8619, 1.049504, 0.884034, 0.9063, 0.965688, 0.965, 0.922714, 0.899933, 0.899347, 1.09948, 1.09948, 0.974324, 0.894091, 0.919291, 1.031925, 0.850197, 0.855179, 0.838604, 0.801285, 0.835681, 0.858672, 0.914243, 0.774601, 0.859602, 0.924563, 0.784363, 0.938702, 0.940893, 0.812555, 0.927468, 0.828045, 0.87276, 0.771014, 0.75322, 0.800893, 0.786248, 0.811234, 0.836764, 0.872439, 0.859078, 0.858103, 0.839156, 0.847417, 0.814702, 0.764175, 0.775105, 0.76811, 0.746958, 0.774244, 0.837117, 0.904016, 0.778528, 0.75477, 0.730857, 0.747139, 0.761715, 0.843291, 0.759972, 0.724345, 0.797956, 0.796286, 0.873226, 0.729873, 0.792693, 0.790129, 0.752979, 0.828248], "dates": ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09", "2026-01-10", "2026-01-11", "2026-01-12", "2026-01-13", "2026-01-14", "2026-01-15", "2026-01-16", "2026-01-17", "2026-01-18", "2026-01-19", "2026-01-20", "2026-01-21", "2026-01-22", "2026-01-23", "2026-01-24", "2026-01-25", "2026-01-26", "2026-01-27", "2026-01-28", "2026-01-29", "2026-01-30", "2026-01-31", "2026-02-01", "2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06", "2026-02-07", "2026-02-08", "2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13", "2026-02-14", "2026-02-15", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20", "2026-02-21", "2026-02-22", "2026-02-23", "2026-02-24", "2026-02-25", "2026-02-26", "2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-07", "2026-03-08", "2026-03-09", "2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13", "2026-03-14", "2026-03-15", "2026-03-16", "2026-03-17", "2026-03-18", "2026-03-19", "2026-03-20", "2026-03-21", "2026-03-22", "2026-03-23", "2026-03-24", "2026-03-25", "2026-03-26", "2026-03-27", "2026-03-28", "2026-03-29"], "params": {"Vacuum Condenser, KPA": {"label": "Vacuum Condenser (kPa)", "direction": "lower", "mean": -92.7176, "std": 0.2652, "corr_sfc": -0.1786, "pvalue": 0.0958, "values": [-92.157, -92.207, -92.234, -92.23, -92.199, -92.176, -92.156, -92.129, -92.152, -92.234, -92.335, -92.439, -92.415, -92.479, -92.597, -92.429, -92.454, -92.461, -92.463, -92.402, -92.612, -92.656, -92.467, -92.446, -92.523, -92.882, -92.909, -92.901, -92.941, -92.963, -92.962, -92.85, -92.844, -92.908, -92.809, -92.867, -92.807, -92.888, -92.94, -92.944, -92.975, -92.909, -92.873, -92.819, -92.89, -92.842, -92.793, -92.823, -92.866, -92.865, -92.913, -92.876, -92.844, -92.954, -92.987, -92.94, -92.978, -92.984, -93.049, -93.026, -92.968, -92.99, -93.019, -93.058, -93.082, -93.115, -93.072, -93.004, -92.899, -92.879, -92.804, -92.816, -92.803, -92.696, -92.672, -92.604, -92.658, -92.65, -92.679, -92.676, -92.627, -92.642, -92.677, -92.62, -92.634, -92.684, -92.742, -92.708]}, "Main Steam Pressure, MPA": {"label": "Main Steam Pressure (MPa)", "direction": "higher", "mean": 12.8002, "std": 1.0569, "corr_sfc": -0.7031, "pvalue": 0.0, "values": [10.462, 12.81, 13.906, 13.179, 14.259, 15.327, 15.136, 13.801, 12.232, 13.036, 12.124, 12.702, 11.195, 11.565, 12.635, 12.517, 11.819, 12.263, 10.576, 9.93, 10.613, 12.121, 11.532, 11.942, 11.6, 11.194, 11.65, 12.268, 11.738, 11.303, 10.802, 11.542, 12.728, 12.461, 12.49, 11.084, 12.817, 12.711, 13.1, 13.368, 12.395, 12.884, 13.285, 12.861, 12.89, 12.976, 12.736, 12.58, 12.587, 13.114, 12.828, 13.125, 11.881, 13.164, 13.816, 12.689, 13.768, 13.681, 12.961, 12.911, 13.493, 13.839, 13.611, 14.1, 13.659, 13.642, 13.214, 13.625, 13.198, 13.416, 13.387, 12.701, 14.266, 14.922, 14.825, 13.592, 14.308, 12.115, 13.257, 12.596, 12.789, 12.939, 12.392, 14.44, 12.686, 12.965, 13.913, 12.858]}, "Main Steam Temperature, degC": {"label": "Main Steam Temperature (\u00b0C)", "direction": "higher", "mean": 537.5917, "std": 1.3534, "corr_sfc": -0.1081, "pvalue": 0.3159, "values": [536.36, 536.432, 538.108, 539.636, 537.831, 538.284, 538.462, 540.113, 538.215, 537.689, 538.258, 537.856, 537.928, 532.86, 537.479, 537.31, 538.971, 537.258, 536.531, 538.409, 537.337, 536.726, 535.241, 535.679, 539.394, 536.767, 536.776, 537.291, 536.703, 537.538, 537.333, 537.945, 537.675, 536.005, 538.574, 540.23, 539.696, 537.102, 536.145, 537.149, 540.31, 538.932, 537.227, 533.449, 538.549, 540.303, 538.338, 537.116, 537.18, 536.506, 537.397, 535.305, 537.901, 537.79, 537.771, 538.948, 539.407, 537.065, 535.298, 537.828, 536.607, 535.9, 536.195, 536.417, 537.737, 538.595, 537.797, 538.05, 537.488, 538.789, 538.295, 536.499, 538.15, 537.562, 537.15, 538.455, 538.078, 537.466, 536.642, 537.674, 535.07, 537.254, 538.215, 538.145, 539.661, 537.976, 539.677, 538.612]}, "Reheat Steam Temperature, degC": {"label": "Reheat Steam Temp (\u00b0C)", "direction": "higher", "mean": 533.3331, "std": 4.084, "corr_sfc": -0.1441, "pvalue": 0.1805, "values": [523.429, 528.742, 539.687, 533.956, 532.941, 541.069, 541.688, 540.995, 531.444, 530.951, 533.929, 534.984, 530.269, 521.27, 532.799, 536.501, 529.918, 525.305, 535.657, 527.389, 530.977, 533.092, 526.584, 536.965, 539.835, 539.244, 532.661, 537.107, 537.812, 530.545, 536.329, 529.89, 528.757, 534.085, 536.034, 539.245, 533.901, 528.797, 534.079, 542.219, 534.631, 534.273, 539.254, 526.95, 536.113, 529.356, 537.379, 535.57, 531.071, 535.619, 526.102, 531.344, 532.308, 528.789, 535.148, 533.946, 534.389, 532.391, 530.151, 528.014, 537.157, 535.714, 535.906, 535.305, 536.446, 537.361, 531.248, 533.688, 531.379, 531.842, 531.626, 529.921, 534.482, 534.928, 536.046, 533.558, 530.857, 532.532, 532.709, 530.026, 529.361, 535.55, 535.064, 530.316, 533.66, 529.294, 536.866, 536.595]}, "Reheat Spray Flow, T/h": {"label": "Reheat Spray Flow (T/h)", "direction": "lower", "mean": 14.0519, "std": 9.0672, "corr_sfc": -0.493, "pvalue": 0.0, "values": [18.805, 14.329, 21.439, 21.086, 23.275, 30.589, 42.824, 37.0, 25.713, 26.321, 26.995, 29.767, 13.712, 16.764, 12.127, 16.805, 14.665, 21.333, 22.85, 2.354, 4.554, 9.028, 0.516, 6.987, 0.0, 5.651, 0.0, 0.42, 12.797, 17.542, 13.859, 9.573, 0.0, 3.537, 7.049, 6.492, 3.668, 10.415, 10.589, 11.233, 2.052, 2.637, 2.048, 19.14, 15.793, 0.938, 6.37, 3.732, 16.138, 18.947, 14.793, 13.661, 19.376, 21.477, 4.634, 5.193, 4.508, 4.34, 18.007, 24.383, 17.693, 18.484, 19.567, 17.48, 18.205, 11.562, 14.003, 14.453, 19.591, 21.482, 20.833, 4.677, 11.698, 14.32, 13.205, 13.17, 13.255, 12.025, 14.338, 11.626, 33.993, 25.763]}, "Fluegas Temperature, degC": {"label": "Fluegas Temperature (\u00b0C)", "direction": "lower", "mean": 137.084, "std": 2.308, "corr_sfc": -0.5368, "pvalue": 0.0, "values": [135.352, 135.818, 138.107, 138.237, 139.908, 143.624, 142.573, 141.111, 137.25, 135.545, 134.561, 138.827, 136.484, 135.483, 137.439, 143.212, 139.393, 137.644, 135.643, 134.655, 134.753, 133.755, 133.384, 134.166, 136.099, 135.014, 134.97, 133.603, 134.121, 137.712, 136.665, 137.287, 137.097, 137.067, 134.979, 133.416, 134.738, 136.07, 135.114, 133.198, 133.751, 134.69, 133.611, 135.176, 137.271, 139.416, 140.355, 137.413, 137.863, 136.575, 137.26, 137.451, 136.618, 135.843, 136.747, 136.491, 139.114, 136.832, 136.312, 135.729, 136.557, 135.947, 134.146, 133.53, 139.141, 136.672, 138.749, 137.976, 138.859, 140.411, 136.876, 137.132, 140.015, 138.632, 138.062, 140.402, 138.798, 136.212, 135.32, 138.908, 136.968, 137.956, 138.645, 138.329, 139.286, 140.191, 140.429, 140.648]}, "Air Fuel Ratio, %": {"label": "Air Fuel Ratio (%)", "direction": "optimal", "mean": 4.797, "std": 0.5832, "corr_sfc": 0.3655, "pvalue": 0.0005, "values": [5.622, 4.836, 4.745, 4.775, 4.324, 4.055, 4.195, 4.249, 4.447, 4.556, 4.517, 5.151, 5.859, 5.426, 5.483, 5.133, 5.942, 5.525, 5.508, 5.312, 5.77, 5.939, 5.715, 6.109, 6.118, 5.795, 5.74, 5.628, 5.749, 5.738, 5.475, 5.139, 4.848, 5.302, 5.202, 4.948, 5.038, 5.169, 5.102, 5.009, 4.795, 4.825, 4.327, 4.433, 4.332, 4.111, 4.935, 4.209, 4.27, 4.53, 4.417, 4.597, 4.745, 4.805, 4.517, 4.834, 4.215, 4.217, 4.47, 4.443, 4.283, 4.166, 4.377, 4.211, 4.158, 4.257, 4.554, 4.382, 4.801, 4.432, 4.232, 4.168, 4.064, 4.025, 4.313, 4.337, 4.355, 4.677, 4.811, 5.46, 4.738, 4.588, 4.312, 4.454, 4.369, 4.249, 4.173, 3.966]}, "Auxiliary Power, %": {"label": "Auxiliary Power (%)", "direction": "lower", "mean": 6.8291, "std": 1.1958, "corr_sfc": 0.832, "pvalue": 0.0, "values": [8.798, 6.842, 5.849, 6.336, 5.695, 5.058, 5.041, 5.613, 6.894, 6.435, 6.897, 6.314, 7.8, 7.315, 6.543, 6.342, 6.7, 6.729, 7.86, 8.769, 10.451, 8.39, 9.784, 8.763, 8.964, 9.192, 8.841, 8.244, 8.819, 8.911, 9.894, 9.285, 8.122, 7.76, 7.962, 8.424, 7.339, 7.166, 7.056, 6.587, 6.893, 6.837, 6.834, 6.411, 6.444, 6.713, 6.711, 6.566, 6.789, 5.966, 6.97, 6.65, 6.89, 6.209, 5.923, 6.301, 5.582, 5.786, 6.24, 6.263, 6.152, 5.992, 6.167, 5.849, 5.684, 5.602, 6.033, 5.836, 6.015, 5.779, 6.211, 6.433, 5.579, 5.529, 5.404, 5.663, 5.656, 6.613, 6.274, 6.588, 6.286, 6.317, 6.896, 5.764, 6.187, 6.192, 5.589, 5.908]}, "Make up Flow, T/h": {"label": "Make-up Flow (T/h)", "direction": "lower", "mean": 19.6388, "std": 4.504, "corr_sfc": -0.229, "pvalue": 0.0319, "values": [23.955, 22.526, 31.708, 26.741, 15.808, 17.595, 27.491, 26.935, 20.18, 20.529, 21.882, 23.059, 21.713, 35.413, 21.784, 18.998, 18.951, 21.786, 20.407, 13.48, 16.317, 15.061, 17.705, 14.907, 14.826, 15.904, 17.258, 16.115, 15.988, 16.043, 15.986, 14.864, 16.617, 19.454, 22.012, 20.707, 13.946, 16.812, 15.265, 20.797, 13.989, 15.199, 18.654, 17.997, 28.872, 33.663, 17.933, 18.039, 23.543, 33.092, 20.816, 18.873, 17.942, 19.019, 20.076, 18.849, 21.215, 21.246, 21.371, 18.458, 17.224, 19.86, 23.237, 20.572, 23.564, 21.152, 23.341, 24.987, 20.524, 22.024, 19.22, 13.573, 14.779, 20.445, 16.165, 19.037, 17.647, 17.421, 17.425, 17.419, 17.456, 14.762, 16.009, 13.612, 16.296, 19.137, 18.918, 16.037]}}}};
+
+const UNITS = ['U1','U2','U3'];
+const COLORS = {U1:'#ff6b6b', U2:'#00d4ff', U3:'#ffd166'};
+const PARAMS_ORDER = ['Vacuum Condenser, KPA','Main Steam Pressure, MPA','Main Steam Temperature, degC','Reheat Steam Temperature, degC','Reheat Spray Flow, T/h','Fluegas Temperature, degC','Air Fuel Ratio, %','Auxiliary Power, %','Make up Flow, T/h'];
+
+let scatterChart=null, trendChart=null, radarChart=null, sfcBarChart=null, gapChart=null;
+let selectedParam = null;
+let selectedTrendParam = 'SFC';
+
+// =================== UNIT CARDS ===================
+function initUnitCards() {
+  const sfcs = UNITS.map(u => DATA[u].sfc_mean);
+  const sorted = [...sfcs].sort((a,b)=>a-b);
+  const container = document.getElementById('unitCards');
+  UNITS.forEach((u,i) => {
+    const rank = sorted.indexOf(DATA[u].sfc_mean)+1;
+    const rankLabels = {1:'TERBAIK',2:'MENENGAH',3:'TERBURUK'};
+    container.innerHTML += `
+      <div class="summary-card ${u.toLowerCase()}" onclick="highlightUnit('${u}')">
+        <div class="unit-dot">${u}</div>
+        <div class="summary-info">
+          <div class="sfc-label">SFC rata-rata (Kg/kWh)</div>
+          <div class="sfc-value">${DATA[u].sfc_mean.toFixed(4)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px;font-family:'IBM Plex Mono',monospace;">
+            min ${DATA[u].sfc_min.toFixed(3)} · max ${DATA[u].sfc_max.toFixed(3)}
+          </div>
+        </div>
+        <div class="sfc-rank rank-${rank}">#${rank} ${rankLabels[rank]}</div>
+      </div>`;
+  });
+}
+
+// =================== CORR GRID ===================
+function getCorrClass(r, dir) {
+  const a = Math.abs(r);
+  if (a >= 0.5 && r < 0) return 'strong-neg';
+  if (a >= 0.5 && r > 0) return 'strong-pos';
+  if (a >= 0.3) return 'moderate';
+  return 'weak';
+}
+
+function initCorrGrid() {
+  const grid = document.getElementById('corrGrid');
+  PARAMS_ORDER.forEach(pk => {
+    const pdata = DATA['U1'].params[pk];
+    const cls = getCorrClass(DATA['U1'].params[pk].corr_sfc, pdata.direction);
+    let barsHtml = '';
+    UNITS.forEach(u => {
+      const r = DATA[u].params[pk].corr_sfc;
+      const pct = Math.abs(r) * 50;
+      const isPos = r >= 0;
+      const col = isPos ? 'var(--danger)' : 'var(--ok)';
+      barsHtml += `
+        <div class="corr-row">
+          <div class="corr-unit-label" style="color:${COLORS[u]}">${u}</div>
+          <div class="corr-bar-wrap">
+            <div class="corr-center"></div>
+            <div class="corr-bar ${isPos?'pos':'neg'}" style="width:${pct}%;background:${col}"></div>
+          </div>
+          <div class="corr-val" style="color:${col}">${r.toFixed(3)}</div>
+        </div>`;
+    });
+    const dirText = {lower:'↓ Lebih rendah lebih baik', higher:'↑ Lebih tinggi lebih baik', optimal:'~ Optimal range'}[pdata.direction];
+    grid.innerHTML += `
+      <div class="param-card ${cls}" onclick="selectParam('${pk}',this)" id="card-${pk.replace(/[^a-z]/gi,'_')}">
+        <div class="param-name">${pdata.label}</div>
+        <div class="param-dir">${dirText}</div>
+        <div class="corr-bars">${barsHtml}</div>
+      </div>`;
+  });
+}
+
+function selectParam(pk, el) {
+  document.querySelectorAll('.param-card').forEach(c=>c.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedParam = pk;
+  renderScatter(pk);
+}
+
+function renderScatter(pk) {
+  const pdata = DATA['U1'].params[pk];
+  document.getElementById('detailParamTitle').textContent = pdata.label + ' vs SFC';
+  document.getElementById('detailParamSub').textContent =
+    `Korelasi: U1=${DATA['U1'].params[pk].corr_sfc.toFixed(3)} | U2=${DATA['U2'].params[pk].corr_sfc.toFixed(3)} | U3=${DATA['U3'].params[pk].corr_sfc.toFixed(3)}`;
+  document.getElementById('detailLegend').style.display='flex';
+
+  const datasets = UNITS.map(u => ({
+    label: u,
+    data: DATA[u].params[pk].values.map((v,i) => ({x:v, y:DATA[u].sfc_values[i]})),
+    backgroundColor: COLORS[u]+'88',
+    pointRadius: 4,
+    pointHoverRadius: 6,
+  }));
+
+  if(scatterChart) scatterChart.destroy();
+  const ctx = document.getElementById('scatterChart').getContext('2d');
+  scatterChart = new Chart(ctx, {
+    type:'scatter',
+    data: {datasets},
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#94a3b8',font:{family:"'IBM Plex Mono'",size:11}}}},
+      scales:{
+        x:{grid:{color:'#1f2d4580'},ticks:{color:'#64748b',font:{size:10}},title:{display:true,text:pdata.label,color:'#94a3b8',font:{size:11}}},
+        y:{grid:{color:'#1f2d4580'},ticks:{color:'#64748b',font:{size:10}},title:{display:true,text:'SFC (Kg/kWh)',color:'#94a3b8',font:{size:11}}}
+      }
+    }
+  });
+}
+
+// =================== COMPARE TABLE ===================
+function initCompareTable() {
+  const tbl = document.getElementById('compareTable');
+  let html = `<tr><th>Parameter</th><th>U1</th><th>U2 ✦ Best</th><th>U3</th><th>Gap (worst-best)</th><th>Korelasi vs SFC</th></tr>`;
+
+  PARAMS_ORDER.forEach(pk => {
+    const vals = UNITS.map(u => DATA[u].params[pk].mean);
+    const p = DATA['U1'].params[pk];
+    const dir = p.direction;
+
+    // Determine best/worst based on direction
+    let bestIdx, worstIdx;
+    if (dir === 'lower') {
+      bestIdx = vals.indexOf(Math.max(...vals)); // most negative = best for vacuum; use absolute logic
+      // For vacuum (negative values), most negative = best vacuum
+      if(pk === 'Vacuum Condenser, KPA') {
+        bestIdx = vals.indexOf(Math.min(...vals)); // most negative
+        worstIdx = vals.indexOf(Math.max(...vals));
+      } else {
+        bestIdx = vals.indexOf(Math.min(...vals));
+        worstIdx = vals.indexOf(Math.max(...vals));
+      }
+    } else {
+      bestIdx = vals.indexOf(Math.max(...vals));
+      worstIdx = vals.indexOf(Math.min(...vals));
+    }
+
+    const gap = Math.abs(vals[worstIdx]-vals[bestIdx]);
+    const gapPct = (gap/Math.abs(vals[bestIdx])*100).toFixed(1);
+    const gapClass = parseFloat(gapPct)>5 ? 'gap-high' : parseFloat(gapPct)>2 ? 'gap-med' : 'gap-low';
+
+    const corrs = UNITS.map(u => DATA[u].params[pk].corr_sfc);
+    const avgCorr = (corrs.reduce((a,b)=>a+b,0)/3).toFixed(3);
+    const corrCol = avgCorr<-0.5 ? 'var(--ok)' : avgCorr>0.5 ? 'var(--danger)' : avgCorr<-0.3||avgCorr>0.3 ? 'var(--warn)' : 'var(--muted)';
+
+    const cellClass = (i) => i===bestIdx ? 'cell-best' : i===worstIdx ? 'cell-worst' : 'cell-mid';
+    html += `<tr>
+      <td><strong>${p.label}</strong></td>
+      ${vals.map((v,i)=>`<td class="${cellClass(i)}">${v.toFixed(3)}</td>`).join('')}
+      <td>${gap.toFixed(3)} <span class="gap-badge ${gapClass}">${gapPct}%</span></td>
+      <td style="color:${corrCol};font-family:'IBM Plex Mono',monospace;font-size:11px">${avgCorr}</td>
+    </tr>`;
+  });
+  tbl.innerHTML = html;
+}
+
+// =================== RADAR ===================
+function initRadar() {
+  // Normalize: 0=worst, 1=best for each param
+  const labels = PARAMS_ORDER.map(pk => DATA['U1'].params[pk].label.replace(' (','<br>('));
+  const datasets = UNITS.map(u => {
+    const vals = PARAMS_ORDER.map(pk => {
+      const allMeans = UNITS.map(uu => DATA[uu].params[pk].mean);
+      const mn = Math.min(...allMeans), mx = Math.max(...allMeans);
+      const v = DATA[u].params[pk].mean;
+      const dir = DATA[u].params[pk].direction;
+      if(mn===mx) return 0.5;
+      const norm = (v-mn)/(mx-mn);
+      return dir==='lower' ? (1-norm) : norm; // higher norm = better
+    });
+    return {
+      label:u, data:vals,
+      borderColor:COLORS[u], backgroundColor:COLORS[u]+'22',
+      borderWidth:2, pointRadius:4,
+      pointBackgroundColor:COLORS[u]
+    };
+  });
+
+  const ctx = document.getElementById('radarChart').getContext('2d');
+  radarChart = new Chart(ctx, {
+    type:'radar',
+    data:{labels:PARAMS_ORDER.map(pk=>DATA['U1'].params[pk].label), datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#94a3b8',font:{family:"'IBM Plex Mono'",size:10}}}},
+      scales:{r:{
+        grid:{color:'#1f2d4560'},
+        ticks:{color:'#64748b',font:{size:9},backdropColor:'transparent'},
+        pointLabels:{color:'#94a3b8',font:{size:9}},
+        min:0,max:1
+      }}
+    }
+  });
+}
+
+function initSfcBar() {
+  const ctx = document.getElementById('sfcBarChart').getContext('2d');
+  sfcBarChart = new Chart(ctx, {
+    type:'bar',
+    data:{
+      labels:UNITS,
+      datasets:[{
+        label:'SFC Mean (Kg/kWh)',
+        data:UNITS.map(u=>DATA[u].sfc_mean),
+        backgroundColor:UNITS.map(u=>COLORS[u]+'cc'),
+        borderColor:UNITS.map(u=>COLORS[u]),
+        borderWidth:1,
+        borderRadius:4,
+      },{
+        label:'SFC Min',
+        data:UNITS.map(u=>DATA[u].sfc_min),
+        backgroundColor:UNITS.map(u=>COLORS[u]+'44'),
+        borderColor:UNITS.map(u=>COLORS[u]),
+        borderWidth:1,
+        borderRadius:4,
+        borderDash:[5,5]
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#94a3b8',font:{size:10}}}},
+      scales:{
+        y:{grid:{color:'#1f2d4580'},ticks:{color:'#64748b'},title:{display:true,text:'SFC (Kg/kWh)',color:'#94a3b8'}},
+        x:{grid:{color:'transparent'},ticks:{color:'#94a3b8',font:{size:12}}}
+      }
+    }
+  });
+}
+
+// =================== TREND ===================
+function initTrendTabs() {
+  const container = document.getElementById('paramTabs');
+  const tabs = [['SFC','SFC Harian']].concat(PARAMS_ORDER.map(pk=>[pk, DATA['U1'].params[pk].label]));
+  tabs.forEach(([key,label],i) => {
+    const d = document.createElement('div');
+    d.className = 'param-tab' + (i===0?' active':'');
+    d.textContent = label;
+    d.onclick = () => {
+      document.querySelectorAll('.param-tab').forEach(t=>t.classList.remove('active'));
+      d.classList.add('active');
+      selectedTrendParam = key;
+      renderTrend(key);
+    };
+    container.appendChild(d);
+  });
+  renderTrend('SFC');
+}
+
+function renderTrend(key) {
+  const dates = DATA['U1'].dates.map(d => d.slice(5)); // MM-DD
+  let datasets, title, sub;
+  if(key==='SFC') {
+    title='SFC Harian'; sub='Kg/kWh · Jan–Mar 2026';
+    datasets = UNITS.map(u=>({
+      label:u, data:DATA[u].sfc_values,
+      borderColor:COLORS[u], backgroundColor:'transparent',
+      borderWidth:1.5, pointRadius:0, tension:0.3
+    }));
+  } else {
+    const pdata = DATA['U1'].params[key];
+    title=pdata.label; sub='Aktual · Jan–Mar 2026';
+    datasets = UNITS.map(u=>({
+      label:u, data:DATA[u].params[key].values,
+      borderColor:COLORS[u], backgroundColor:'transparent',
+      borderWidth:1.5, pointRadius:0, tension:0.3
+    }));
+  }
+  document.getElementById('trendTitle').textContent=title;
+  document.getElementById('trendSub').textContent=sub;
+
+  if(trendChart) trendChart.destroy();
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  trendChart = new Chart(ctx, {
+    type:'line',
+    data:{labels:dates, datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#94a3b8',font:{family:"'IBM Plex Mono'",size:11}}}},
+      scales:{
+        x:{grid:{color:'#1f2d4530'},ticks:{color:'#64748b',font:{size:9},maxTicksLimit:15}},
+        y:{grid:{color:'#1f2d4560'},ticks:{color:'#64748b',font:{size:10}}}
+      },
+      interaction:{mode:'index',intersect:false}
+    }
+  });
+}
+
+// =================== EPRI KNOWLEDGE BASE ===================
+const EPRI = {
+  'Auxiliary Power, %': {
+    icon: '⚡',
+    note: 'Semakin besar Auxiliary Power → SFC naik. Harus diminimalkan.',
+    causes: [
+      'Blade erosion pada fan (FDF/IDF) → efisiensi fan menurun, arus motor naik',
+      'Shaft rub / vibrasi tinggi pada motor fan atau pompa → konsumsi daya naik',
+      'Inlet damper FDF/IDF tidak optimal (over-supply udara) → fan bekerja lebih berat',
+      'Excessive air heater leakage → volume udara yang harus didorong fan bertambah',
+      'Excessive pressure drop pada steam coil atau air heater → head fan naik',
+      'Furnace pressure drop abnormal → beban IDF bertambah',
+      'O2 analyzer flue gas tidak akurat → excess air tidak terkontrol, fan over-run',
+      'Classifier setting mill tidak tepat → konsumsi daya mill meningkat',
+      'Coal moisture tinggi → kebutuhan primary air naik, beban mill dan PA fan naik',
+    ],
+    actions: [
+      { p:'HIGH', t:'Inspeksi & balancing blade FDF/IDF; ganti blade yang erosif saat outage terdekat' },
+      { p:'HIGH', t:'Optimasi setting inlet damper FDF/IDF berdasarkan O2 target aktual, bukan fixed position' },
+      { p:'HIGH', t:'Kalibrasi O2 analyzer flue gas secara berkala (min. 1x/bulan); verifikasi dengan portable analyzer' },
+      { p:'MED',  t:'Periksa & kurangi air heater leakage — target sector seal leakage <8%; ganti seal yang aus' },
+      { p:'MED',  t:'Lakukan vibration monitoring rutin pada semua motor aux; balance dinamis bila vibrasi >4.5 mm/s' },
+      { p:'MED',  t:'Review classifier setting mill sesuai fineness target (70-75% passing 200 mesh)' },
+      { p:'LOW',  t:'Monitor furnace draft pressure secara kontinu; optimalkan setting damper IDF sesuai beban' },
+    ]
+  },
+  'Main Steam Pressure, MPA': {
+    icon: '🔴',
+    note: 'Tekanan uap utama lebih tinggi = efisiensi siklus Rankine meningkat = SFC turun.',
+    causes: [
+      'Main Steam Stop Valve atau Control Valve leakage → kehilangan tekanan sebelum HP Turbine',
+      'HP Turbine inlet bushing leakage → steam bypass ke cold reheat, pressure turun',
+      'HP Gland seal leakage → kehilangan steam tekanan tinggi ke atmosfer/kondenser',
+      'Spill strip / packing turbine leakage akibat thermal stress, vibrasi, atau kesalahan prosedur',
+      'Mechanical damage pada profil sudu/nozzle → stage efficiency turun',
+      'Blade deposits pada HP turbine → flow area berkurang, pressure ratio terganggu',
+      'Mode operasi tidak sliding pressure → throttling loss besar di partial load',
+      'Bocoran pada fitting pipe jalur HP→IP (flange, bypass valve, drain valve)',
+      'Main Steam & Reheat temperature rendah memperburuk kondisi tekanan',
+    ],
+    actions: [
+      { p:'HIGH', t:'Inspeksi HP turbine stop valve & control valve saat outage; ukur leakage rate & ganti seat/disk aus' },
+      { p:'HIGH', t:'Periksa HP gland seal leakage dengan indikator steam trap; setel gland steam pressure controller' },
+      { p:'HIGH', t:'Operasikan unit dengan mode Sliding Pressure (bukan Fixed Pressure) untuk efisiensi tertinggi di partial load' },
+      { p:'MED',  t:'Lakukan turbine water washing (online) secara terjadwal bila ada indikasi blade deposit' },
+      { p:'MED',  t:'Periksa seluruh fitting & valve drain di jalur HP-IP; kencangkan flange yang bocor saat outage' },
+      { p:'MED',  t:'Monitor turbine steam rate & bandingkan dengan acceptance test curve secara rutin (1x/minggu)' },
+      { p:'LOW',  t:'Analisa solid particle erosion — cek kondisi nozzle block HP turbine saat overhaul' },
+    ]
+  },
+  'Fluegas Temperature, degC': {
+    icon: '🌡️',
+    note: 'Fluegas temperature tinggi = rugi panas ke stack besar = SFC naik. Target: mendekati desain.',
+    causes: [
+      'Air heater fouling (deposit abu, sulfat, ammonium bisulfat) → transfer panas berkurang',
+      'Wall tube slagging di furnace → distribusi panas terganggu, gas buang meningkat',
+      'Fouling tube Superheater, Reheater, dan Economizer → pemanasan gas buang tidak optimal',
+      'Excess air terlalu tinggi → volume gas buang bertambah, fluegas temp naik',
+      'Terlalu banyak mill beroperasi → distribusi panas tidak merata di furnace',
+      'Combustion tidak tepat (terlalu banyak batubara) → unburned carbon tinggi, panas terbuang',
+      'Instrument error pada thermocouple atau elemen pengukur flue gas temperature',
+    ],
+    actions: [
+      { p:'HIGH', t:'Lakukan sootblowing air heater secara terjadwal & terprogram; periksa efektivitas sootblower dengan monitoring delta-T AH' },
+      { p:'HIGH', t:'Optimasi excess air ratio — target O2 stack sesuai desain (3-4%); lakukan combustion tuning rutin' },
+      { p:'HIGH', t:'Monitor & atasi wall tube slagging; tingkatkan frekuensi sootblowing furnace pada kondisi batubara high-ash' },
+      { p:'MED',  t:'Lakukan chemical/mechanical cleaning tube SH-RH-Eco saat outage; analisa komposisi deposit' },
+      { p:'MED',  t:'Kalibrasi thermocouple flue gas secara berkala (3 bulanan); pastikan posisi sensor representatif (post-mixing)' },
+      { p:'MED',  t:'Optimasi jumlah mill yang beroperasi — gunakan mill dengan kapasitas penuh daripada banyak mill setengah beban' },
+      { p:'LOW',  t:'Analisa kualitas batubara — monitor kandungan abu & sulfur yang mempengaruhi laju fouling' },
+    ]
+  },
+  'Reheat Steam Temperature, degC': {
+    icon: '♨️',
+    note: 'Suhu RH steam lebih tinggi = kerja IP/LP turbine meningkat = SFC turun.',
+    causes: [
+      'Reheat attemperation control problem → spray otomatis tidak responsif atau hunting',
+      'Reheat attemperation control valve leakage → overcooling RH steam secara konstan',
+      'Fouling reheater tube → penyerapan panas berkurang, RH temperature turun',
+      'Fouling boiler waterwall → distribusi panas berubah, RH overcooling/overheating',
+      'Fouling superheater → mempengaruhi keseimbangan panas antara SH dan RH',
+      'High excess air → profil temperatur flue gas ke RH berubah',
+      'Burner tilts mispositioned → distribusi panas furnace tidak merata (bias ke bawah/atas)',
+      'By-pass dampers mispositioned → aliran gas ke RH tidak sesuai desain',
+      'Reheater tube leaks → steam loss dan penurunan temperatur',
+    ],
+    actions: [
+      { p:'HIGH', t:'Kalibrasi & tuning PID controller RH temperature; verifikasi setpoint aktempering sesuai desain beban' },
+      { p:'HIGH', t:'Periksa kebocoran RH spray control valve saat unit trip/low load; lakukan seat lapping atau penggantian valve' },
+      { p:'HIGH', t:'Verifikasi & koreksi posisi burner tilts menggunakan posisi indicator; kalibrasi jika ada drift' },
+      { p:'MED',  t:'Lakukan sootblowing RH tube secara terjadwal; analisa fouling pattern berdasarkan metal temperature trend' },
+      { p:'MED',  t:'Periksa by-pass damper positioning; pastikan tidak ada damper yang macet pada posisi partial open' },
+      { p:'MED',  t:'Monitor RH tube metal temperature secara kontinu untuk deteksi dini fouling atau tube leakage' },
+      { p:'LOW',  t:'Review combustion tuning — pastikan excess air dalam rentang optimal (tidak >5% O2 di stack)' },
+    ]
+  },
+  'Reheat Spray Flow, T/h': {
+    icon: '💧',
+    note: 'RH spray flow tinggi = kerugian entalphi & heat rate. Idealnya spray flow seminimal mungkin.',
+    causes: [
+      'Setpoint RH temperature controller terlalu tinggi → spray aktif berlebihan',
+      'Spray flow dioperasikan manual dengan setpoint terlalu tinggi',
+      'Excess air terlalu tinggi → fluegas temp naik, spray mengkompensasi',
+      'Feedwater temperature rendah akibat HPH by-pass atau HPH TTD tinggi',
+      'Reheat steam pressure terlalu rendah → entalpi rendah, spray trigger lebih sering',
+      'HP turbine efficiency rendah → kondisi steam ke cold reheat berubah, RH spray naik',
+      'Spray control valve tidak menutup sempurna (passing) → continuous spray',
+      'Improper spray control valve positions (stuck open)',
+      'Instrument error pada RH temperature sensor → false trigger spray',
+    ],
+    actions: [
+      { p:'HIGH', t:'Review setpoint RH spray controller — pastikan mode auto dengan setpoint sesuai target desain (540°C ±2°C)' },
+      { p:'HIGH', t:'Periksa kondisi HPH (TTD, DCA) — pastikan tidak ada by-pass HPH yang tidak perlu; perbaiki HPH yang bermasalah' },
+      { p:'HIGH', t:'Periksa kebocoran spray control valve saat unit tidak beroperasi; lakukan seat lapping bila ada leakage' },
+      { p:'MED',  t:'Optimasi combustion tuning untuk menurunkan excess air; monitor O2 target ketat' },
+      { p:'MED',  t:'Monitor HP turbine efficiency secara berkala menggunakan heat balance; segera tindak lanjuti jika efisiensi drop' },
+      { p:'LOW',  t:'Kalibrasi temperature transmitter RH steam (min. 6 bulanan); verifikasi dengan thermowell reference' },
+    ]
+  },
+  'Vacuum Condenser, KPA': {
+    icon: '🌀',
+    note: 'Vakum kondenser lebih dalam (negatif lebih besar) = back pressure LP turbine turun = SFC turun.',
+    causes: [
+      'Macrofouling pada tube kondenser (kerang, lumpur, sampah) → hambatan aliran CW',
+      'Microfouling (pengerakan / biofouling) → hambatan transfer panas kondenser',
+      'Excessive air in-leakage ke sistem vakum → tekanan kondenser naik',
+      'Inadequate air removal capacity (SJAE/vacuum pump tidak optimal)',
+      'Air binding di discharge pipe/tunnel CW → aliran CW terhambat',
+      'CW pump performance menurun (kavitasi, impeller aus, korosi)',
+      'Sea water level/intake rendah → NPSH CW pump berkurang, kavitasi',
+      'Sea water temperature tinggi musiman → perbedaan temperatur kondenser turun',
+      'Ejector/vacuum pump performance menurun → kemampuan air removal berkurang',
+      'LP turbine performance menurun → exhaust steam flow pattern abnormal',
+    ],
+    actions: [
+      { p:'HIGH', t:'Lakukan eddy current test tube kondenser secara berkala; bersihkan / plug tube yang fouling atau bocor' },
+      { p:'HIGH', t:'Lakukan pencarian & perbaikan air in-leakage pada sistem vakum (gland, valve packing, flange) menggunakan ultrasonic leak detector' },
+      { p:'HIGH', t:'Periksa & bersihkan screen/filter intake CW; lakukan inspeksi saluran CW dari macrofouling' },
+      { p:'MED',  t:'Periksa kinerja SJAE atau vacuum pump; kalibrasi & bersihkan nozzle ejector; ganti bila kapasitasnya turun' },
+      { p:'MED',  t:'Lakukan pemantauan kinerja CW pump secara rutin (flow, head, current); periksa impeller saat overhaul' },
+      { p:'MED',  t:'Optimalkan operasi CW pump sesuai beban unit dan kondisi air laut (suhu, level)' },
+      { p:'LOW',  t:'Monitor kondenser TTD secara harian; trend TTD yang naik adalah indikasi awal fouling atau air leakage' },
+    ]
+  },
+  'Make up Flow, T/h': {
+    icon: '🚰',
+    note: 'Make-up flow tinggi = kehilangan air demin besar = efisiensi siklus air-uap menurun.',
+    causes: [
+      'Tube kondenser bocor → air laut masuk ke hotwell, make-up naik untuk kompensasi',
+      'Gland steam system leakage → steam keluar sistem',
+      'Valve drain yang tidak menutup sempurna → steam/kondensat terbuang',
+      'HP/LP heater tube leakage → kondensat terkontaminasi, harus dibuang',
+      'Blowdown boiler berlebihan → kehilangan air dari sistem',
+      'High O2 in condensate → indikasi kebocoran udara atau kondenser tube leak',
+    ],
+    actions: [
+      { p:'HIGH', t:'Lakukan inspeksi & test kebocoran tube kondenser secara rutin; plug tube bocor segera' },
+      { p:'HIGH', t:'Monitor kualitas hotwell water (conductivity, O2) harian; investigasi bila ada kenaikan mendadak' },
+      { p:'MED',  t:'Periksa semua valve drain di jalur uap & kondensat; perbaiki/ganti valve yang tidak menutup sempurna' },
+      { p:'MED',  t:'Periksa kualitas air feedwater heater; cek TTD & DCA untuk indikasi tube leakage' },
+      { p:'LOW',  t:'Optimalkan program blowdown boiler berdasarkan analisa kualitas air — jangan blowdown berlebihan' },
+    ]
+  },
+  'Air Fuel Ratio, %': {
+    icon: '💨',
+    note: 'Air Fuel Ratio harus optimal — terlalu tinggi (excess air besar) → heat loss naik; terlalu rendah → unburned carbon naik.',
+    causes: [
+      'Boiler casing air in-leakage → udara palsu masuk, O2 semu tinggi',
+      'Air pre-heater leakage tinggi → udara dari sisi PA/SA masuk ke sisi flue gas',
+      'Incorrect fuel to air ratio → combustion tuning tidak tepat',
+      'Fouled heat transfer surfaces → pembakaran tidak sempurna, kompensasi dengan excess air',
+      'O2 analyzer flue gas tidak akurat atau tidak terkalibrasi',
+      'Mill performance buruk → fineness tidak sesuai → unburned carbon naik → excess air naik untuk kompensasi',
+    ],
+    actions: [
+      { p:'HIGH', t:'Lakukan combustion optimization test secara berkala; tentukan excess air optimal berdasarkan kurva efisiensi' },
+      { p:'HIGH', t:'Periksa dan perbaiki air in-leakage pada casing boiler; lakukan pressure test saat outage' },
+      { p:'MED',  t:'Kurangi air heater leakage → target <8%; monitor leakage ratio secara rutin dengan metode O2 balance' },
+      { p:'MED',  t:'Kalibrasi O2 analyzer secara berkala; pasang analyzer di lokasi representatif (post air heater)' },
+      { p:'LOW',  t:'Optimasi mill performance — jaga fineness & primary air flow sesuai target' },
+    ]
+  }
+};
+
+// =================== OPPORTUNITY + EPRI ===================
+function initOpportunity() {
+  const bestUnit = 'U2';
+  const grid = document.getElementById('oppoGrid');
+  const compareUnits = ['U1','U3'];
+
+  let opportunities = [];
+  PARAMS_ORDER.forEach(pk => {
+    const pdata = DATA['U1'].params[pk];
+    const bestMean = DATA[bestUnit].params[pk].mean;
+    compareUnits.forEach(cu => {
+      const cuMean = DATA[cu].params[pk].mean;
+      const diff = Math.abs(cuMean - bestMean);
+      const avgCorr = (DATA[cu].params[pk].corr_sfc + DATA[bestUnit].params[pk].corr_sfc)/2;
+      const gapScore = diff * Math.abs(avgCorr) * 10;
+      if(gapScore > 0.5) {
+        opportunities.push({pk, cu, pdata, bestMean, cuMean, diff, avgCorr, gapScore});
+      }
+    });
+  });
+
+  opportunities.sort((a,b)=>b.gapScore-a.gapScore);
+  initGapChart(opportunities);
+
+  opportunities.slice(0,14).forEach((op,idx) => {
+    const priority = op.gapScore > 5 ? 'high' : op.gapScore > 2 ? 'med' : 'low';
+    const barW = Math.min(100, op.gapScore * 8);
+    const epri = EPRI[op.pk];
+    const hasEpri = !!epri;
+    const actionDir = op.pdata.direction==='lower' ? (op.cuMean > op.bestMean ? '↓ turunkan' : '✓ sudah lebih baik') :
+                      op.pdata.direction==='higher' ? (op.cuMean < op.bestMean ? '↑ naikkan' : '✓ sudah lebih baik') : '~ optimasi';
+    const topAction = hasEpri ? epri.actions.find(a=>a.p==='HIGH') : null;
+    const pLabel = priority==='high'?'PRIORITAS TINGGI':priority==='med'?'PRIORITAS SEDANG':'PRIORITAS RENDAH';
+
+    grid.innerHTML += `
+      <div class="oppo-card priority-${priority}" onclick="showEpri('${op.pk}','${op.cu}')" style="cursor:pointer;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+          <div class="oppo-unit" style="color:${COLORS[op.cu]};margin-bottom:0">${hasEpri?epri.icon:''} ${op.cu} vs ${bestUnit}</div>
+          <span class="oppo-priority">${pLabel}</span>
+        </div>
+        <div class="oppo-param">${op.pdata.label}</div>
+        <div class="oppo-detail" style="margin-bottom:8px;">
+          ${op.cu}: <strong style="color:${COLORS[op.cu]}">${op.cuMean.toFixed(3)}</strong> → 
+          Target ≈ ${bestUnit}: <strong style="color:var(--accent2)">${op.bestMean.toFixed(3)}</strong>
+          &nbsp;·&nbsp; ${actionDir} &nbsp;·&nbsp; gap score: <strong>${op.gapScore.toFixed(2)}</strong>
+        </div>
+        ${topAction ? `<div style="background:rgba(255,107,53,0.08);border-left:2px solid var(--accent2);padding:6px 10px;border-radius:0 4px 4px 0;font-size:11px;color:#e2a87a;margin-bottom:8px;">
+          ⚡ <strong>Aksi Utama:</strong> ${topAction.t}
+        </div>` : ''}
+        <div class="oppo-bar-wrap"><div class="oppo-bar" style="width:${barW}%"></div></div>
+        <div style="font-size:10px;color:var(--muted);margin-top:6px;font-family:'IBM Plex Mono',monospace;">
+          ${hasEpri ? `${epri.actions.length} action plan tersedia · klik untuk detail EPRI →` : 'Klik untuk detail →'}
+        </div>
+      </div>`;
+  });
+}
+
+function showEpri(pk, cu) {
+  const epri = EPRI[pk];
+  const pdata = DATA['U1'].params[pk];
+  const bestMean = DATA['U2'].params[pk].mean;
+  const cuMean = DATA[cu].params[pk].mean;
+  const diff = Math.abs(cuMean - bestMean);
+  const corr = DATA[cu].params[pk].corr_sfc;
+
+  if(!epri) {
+    document.getElementById('epriModalBody').innerHTML = `<p style="color:var(--muted)">Data EPRI belum tersedia untuk parameter ini.</p>`;
+    document.getElementById('epriModal').style.display='block';
+    return;
+  }
+
+  const pColor = COLORS[cu];
+  const causeHtml = epri.causes.map((c,i)=>`
+    <div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #1f2d4530;">
+      <span style="color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:10px;min-width:20px;margin-top:2px">${i+1}.</span>
+      <span style="font-size:12px;color:#cbd5e1">${c}</span>
+    </div>`).join('');
+
+  const priorityColor = {HIGH:'#FF4757', MED:'#FFB703', LOW:'#2ED573'};
+  const actionHtml = epri.actions.map(a=>`
+    <div style="display:flex;gap:12px;padding:10px;background:rgba(${a.p==='HIGH'?'255,71,87':a.p==='MED'?'255,183,3':'46,213,115'},0.06);border-radius:6px;margin-bottom:8px;border:1px solid rgba(${a.p==='HIGH'?'255,71,87':a.p==='MED'?'255,183,3':'46,213,115'},0.2);">
+      <span style="background:${priorityColor[a.p]};color:#000;font-size:9px;font-weight:700;padding:2px 6px;border-radius:3px;height:fit-content;white-space:nowrap;margin-top:2px;">${a.p}</span>
+      <span style="font-size:12px;color:#e2e8f0;line-height:1.5">${a.t}</span>
+    </div>`).join('');
+
+  document.getElementById('epriModalBody').innerHTML = `
+    <div style="margin-bottom:20px;">
+      <div style="font-size:10px;letter-spacing:2px;color:var(--accent);font-family:'IBM Plex Mono',monospace;margin-bottom:6px">EPRI TR-109546 · HEAT RATE IMPROVEMENT MANUAL</div>
+      <div style="font-size:20px;font-weight:700;color:#fff;margin-bottom:4px">${epri.icon} ${pdata.label}</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+        <span style="background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.3);color:var(--accent);font-size:11px;padding:3px 10px;border-radius:4px;font-family:'IBM Plex Mono',monospace;">Unit ${cu}</span>
+        <span style="color:#64748b;font-size:11px;padding:3px 0">Aktual ${cu}: <strong style="color:${pColor}">${cuMean.toFixed(3)}</strong></span>
+        <span style="color:#64748b;font-size:11px;padding:3px 0">Target (U2): <strong style="color:#00d4ff">${bestMean.toFixed(3)}</strong></span>
+        <span style="color:#64748b;font-size:11px;padding:3px 0">Gap: <strong style="color:#ff6b35">${diff.toFixed(3)}</strong></span>
+        <span style="color:#64748b;font-size:11px;padding:3px 0">Korelasi SFC: <strong style="color:${corr<0?'#2ed573':'#ff4757'}">${corr.toFixed(3)}</strong></span>
+      </div>
+      <div style="background:rgba(255,107,53,0.08);border:1px solid rgba(255,107,53,0.25);border-radius:6px;padding:10px 14px;font-size:12px;color:#e2a87a;">
+        💡 <strong>Catatan:</strong> ${epri.note}
+      </div>
+    </div>
+
+    <div style="margin-bottom:20px;">
+      <div style="font-size:11px;font-weight:700;letter-spacing:1px;color:#ffd166;margin-bottom:10px;text-transform:uppercase">🔍 Akar Penyebab (Root Causes)</div>
+      ${causeHtml}
+    </div>
+
+    <div>
+      <div style="font-size:11px;font-weight:700;letter-spacing:1px;color:#00d4ff;margin-bottom:10px;text-transform:uppercase">✅ Action Plan & Rekomendasi</div>
+      ${actionHtml}
+    </div>
+    <div style="margin-top:16px;font-size:10px;color:#334155;text-align:right;font-family:'IBM Plex Mono',monospace">
+      Referensi: EPRI Doc. TR-109546 "Heat Rate Reference Improvement Manual" Ch.2 & Appendix C
+    </div>`;
+
+  document.getElementById('epriModal').style.display='block';
+  document.querySelector('#epriModal').scrollTop = 0;
+}
+
+function closeModal() {
+  document.getElementById('epriModal').style.display='none';
+}
+
+// Close modal on outside click
+document.addEventListener('click', function(e){
+  const modal = document.getElementById('epriModal');
+  if(e.target === modal) closeModal();
+});
+
+function initGapChart(opportunities) {
+  const topOps = opportunities.slice(0,10);
+  const labels = topOps.map(o => `${o.cu}: ${o.pdata.label.split('(')[0].trim()}`);
+  const ctx = document.getElementById('gapChart').getContext('2d');
+  gapChart = new Chart(ctx, {
+    type:'bar',
+    data:{
+      labels,
+      datasets:[{
+        label:'Gap Score',
+        data: topOps.map(o=>parseFloat(o.gapScore.toFixed(2))),
+        backgroundColor: topOps.map(o=>COLORS[o.cu]+'bb'),
+        borderColor: topOps.map(o=>COLORS[o.cu]),
+        borderWidth:1.5, borderRadius:4
+      }]
+    },
+    options:{
+      indexAxis:'y',
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{display:false},
+        annotation:{
+          annotations:{
+            high:{type:'line',xMin:5,xMax:5,borderColor:'#FF4757',borderWidth:1.5,borderDash:[4,4]},
+            med:{type:'line',xMin:2,xMax:2,borderColor:'#FFB703',borderWidth:1.5,borderDash:[4,4]}
+          }
+        }
+      },
+      scales:{
+        x:{grid:{color:'#1f2d4560'},ticks:{color:'#64748b'},title:{display:true,text:'Gap Score (lebih besar = lebih kritis)',color:'#94a3b8'}},
+        y:{grid:{color:'transparent'},ticks:{color:'#94a3b8',font:{size:10}}}
+      }
+    }
+  });
+}
+
+// =================== NAV ===================
+function showTab(tabId) {
+  document.querySelectorAll('.tab-section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(tabId).classList.add('active');
+  event.target.classList.add('active');
+
+  // init charts lazily
+  if(tabId==='tab-compare' && !radarChart) { initRadar(); initSfcBar(); }
+  if(tabId==='tab-oppo' && !gapChart) { initOpportunity(); }
+}
+
+function highlightUnit(u) {}
+
+// =================== INIT ===================
+initUnitCards();
+initCorrGrid();
+initCompareTable();
+initTrendTabs();
+</script>
+</body>
+</html>
